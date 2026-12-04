@@ -1,0 +1,20 @@
+# Only put machine-specific overrides here; copy to config.local.toml.
+# The default config.toml is portable and disables publishing.
+channel = "AI 日报"
+daily_time = "20:00"
+news_count = 5
+publish = false
+music = true
+music_db = -9
+# music_file = "assets/my-licensed-music.wav"
+# gpu_names = ["RTX 3090", "RTX 4090"]
+# ffmpeg = "/usr/bin/ffmpeg"
+# ffprobe = "/usr/bin/ffprobe"
+# font = "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"
+
+# tts_backend = "qwen"
+# speaker = "Serena"
+# voice_instruct = "自然轻快地讲解科技资讯，语速略快，吐字清晰，重点适度强调，语调有起伏，情绪克制。"
+# tts_seed = 1702
+# tts_speed = 1.25
+# aligner_device = "cpu"
