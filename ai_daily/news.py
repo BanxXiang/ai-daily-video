@@ -19,6 +19,7 @@ class Article(HTMLParser):
         self.title = []
         self.text = []
         self.date = None
+        self.modified_date = None
         self.blocked = 0
         self.in_title = False
         self.jsonld = False
@@ -36,6 +37,8 @@ class Article(HTMLParser):
             name = (attrs.get('property') or attrs.get('name') or '').lower()
             if name in ('article:published_time', 'datepublished', 'publishdate', 'pubdate', 'dc.date.issued'):
                 self.date = attrs.get('content') or self.date
+            if name in ('article:modified_time', 'datemodified', 'last-modified'):
+                self.modified_date = attrs.get('content') or self.modified_date
         if tag in ('p', 'li', 'h1', 'h2', 'h3', 'br') and not self.blocked:
             self.text.append('\n')
 
@@ -57,8 +60,12 @@ class Article(HTMLParser):
                 self.text.append(data)
 
     def published(self):
-        if self.date:
-            return self.date
+        return self.date or self.schema_date('datePublished')
+
+    def modified(self):
+        return self.modified_date or self.schema_date('dateModified')
+
+    def schema_date(self, field):
         for raw in self.schema:
             try:
                 value = json.loads(raw)
@@ -70,8 +77,8 @@ class Article(HTMLParser):
                 if isinstance(node, list):
                     pending.extend(node)
                 elif isinstance(node, dict):
-                    if node.get('datePublished'):
-                        return node['datePublished']
+                    if node.get(field):
+                        return node[field]
                     pending.extend(v for v in node.values() if isinstance(v, (dict, list)))
         return None
 
@@ -196,6 +203,10 @@ def collect(config, store, run, directory):
             published = publication_time(date_value, cutoff.tzinfo)
             if not published or not earliest <= published <= cutoff:
                 return None, {'url': item['url'], 'error': 'missing_or_outside_publication_window'}
+            modified = publication_time(parser.modified(), cutoff.tzinfo)
+            observed = datetime.now(cutoff.tzinfo)
+            if cutoff.date() < observed.date() and modified and modified > cutoff:
+                return None, {'url': item['url'], 'error': 'article_modified_after_historical_cutoff'}
             text = re.sub(r'[ \t]+', ' ', ''.join(parser.text)).strip()
             if len(text) < 160 and item.get('feed_text'):
                 fallback = Article()
@@ -204,7 +215,7 @@ def collect(config, store, run, directory):
             if len(text) < 160:
                 return None, {'url': item['url'], 'error': 'insufficient_source_text'}
             url = item['url']
-            return {'id': digest(url)[:16], 'title': ''.join(parser.title).strip() or item['title'], 'url': url, 'source': urlparse(url).hostname.removeprefix('www.'), 'published_at': published.isoformat(), 'date_precision': 'day' if re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(date_value)) else 'time', 'observed_at': cutoff.isoformat(), 'within_24h': published >= cutoff - timedelta(hours=config['news_window_hours']), 'text': text[:18000]}, None
+            return {'id': digest(url)[:16], 'title': ''.join(parser.title).strip() or item['title'], 'url': url, 'source': urlparse(url).hostname.removeprefix('www.'), 'published_at': published.isoformat(), 'date_precision': 'day' if re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(date_value)) else 'time', 'observed_at': observed.isoformat(), 'within_24h': published >= cutoff - timedelta(hours=config['news_window_hours']), 'text': text[:18000]}, None
         except (HTTPError, URLError, TimeoutError, WorkflowError) as exc:
             return None, {'url': item['url'], 'error': type(exc).__name__}
 

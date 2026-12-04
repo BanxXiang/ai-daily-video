@@ -36,6 +36,12 @@ class SchedulerTests(unittest.TestCase):
         self.assertIsNone(next_action(self.config, self.store, self.current - timedelta(minutes=1)))
         self.assertEqual(next_action(self.config, self.store, self.current), ("run", None))
 
+    def test_existing_early_task_is_not_resumed_or_published_before_schedule(self):
+        before = self.current - timedelta(hours=1)
+        for state in ('pending', 'running', 'waiting_gpu', 'ready', 'failed'):
+            self.run_state(state, minutes_ago=120)
+            self.assertIsNone(next_action(self.config, self.store, before), state)
+
     def test_missed_hour_is_caught_up_later_the_same_day(self):
         self.assertEqual(next_action(self.config, self.store, self.current + timedelta(hours=3)), ("run", None))
 

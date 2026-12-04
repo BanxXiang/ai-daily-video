@@ -1,5 +1,6 @@
 import argparse
 from contextlib import nullcontext
+from datetime import datetime, time as clock_time
 import importlib.metadata
 import json
 import os
@@ -205,7 +206,7 @@ def parser():
     login_parser.add_argument("--debug", action="store_true")
     login_parser.add_argument("--timeout", type=int, default=600)
     run = commands.add_parser("run")
-    run.add_argument("--date")
+    run.add_argument("--date", help="日报日期 YYYY-MM-DD；历史日期以当天23:59:59为采集截止时间")
     run.add_argument("--version", default="v1")
     run.add_argument("--no-publish", action="store_true")
     for command in ("resume", "publish", "review", "update"):
@@ -227,11 +228,13 @@ def execute(config, store, args):
     if args.command == "run":
         current = now(config)
         day = args.date or current.date().isoformat()
-        if day != current.date().isoformat():
-            raise WorkflowError("run 只采集当天实时资料；重跑历史任务请用 resume")
-        run = store.create(day, current, args.version, publish=config["publish"] and not args.no_publish)
+        target = datetime.strptime(day, "%Y-%m-%d").date()
+        if target > current.date():
+            raise WorkflowError("不能制作未来日期的日报")
+        cutoff = current if target == current.date() else datetime.combine(target, clock_time.max, current.tzinfo)
+        run = store.create(day, cutoff, args.version, publish=config["publish"] and not args.no_publish)
         if not run["submission"] and not (store.directory(run["id"]) / ".candidates.json").exists():
-            store.db.execute("UPDATE runs SET cutoff=? WHERE id=?", (current.isoformat(), run["id"]))
+            store.db.execute("UPDATE runs SET cutoff=? WHERE id=?", (cutoff.isoformat(), run["id"]))
             run = store.get(run["id"])
         store.db.execute("UPDATE runs SET publish_requested=? WHERE id=?", (int(config["publish"] and not args.no_publish), run["id"]))
         store.db.commit()

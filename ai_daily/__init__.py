@@ -1,1 +1,1 @@
-"""GitHub project video production."""
+"""AI news video production."""

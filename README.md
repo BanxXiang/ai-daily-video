@@ -78,6 +78,7 @@ cp config.local.toml.example config.local.toml
 ./run.sh sample               # 简短虚构样片，无需联网采集，不可投稿
 ./run.sh sample --full        # 完整虚构样片，用于确认排版和声音
 ./run.sh run --no-publish     # 使用真实当天资料制作正式日报
+./run.sh run --date 2026-12-03  # 显式补做历史日报；是否投稿取决于publish配置
 ```
 
 结果在 `runs/任务编号/`：`stories.json`、`script.json`、`narration.txt`、`video.mp4`、`cover.png`、`subtitles.srt`、`validation.json`、原始搜索及 AI 返回。`source-diagnostics.json` 记录跳过或失败的信源。演示样片包含虚构消息，程序拒绝投稿。
@@ -127,6 +128,8 @@ sudo systemctl enable --now cron
 默认北京时间20:00开始制作，完成后投稿，公开时间取决于制作与审核。screen 会话 `ai-news-daily` 常驻，每分钟检查、每30秒写心跳；cron负责开机恢复与每5分钟保活。错过当天触发会补跑，临时失败间隔10分钟重试，审核间隔5分钟查询，旧日期的失败日报不自动补发。`service.sh stop` 停用保活，直到再次 `start`。
 
 与「GitHub 日报」在同一机器、同一账号并行部署时，应让本机的 `data/browser` 与 `data/browser.lock` 指向同一登录目录和锁，`gpu_lock_dir` 指向同一个GPU锁目录。两者的任务数据库、运行产物、服务、日志与定时配置分别保存；公共仓库默认独立登录、默认不投稿。
+
+`run --date YYYY-MM-DD` 可手动补做历史日报，按该日北京时间23:59:59截断发布时间，排除之后发布或明确修改的原文；这是事后采集，不是网页历史快照。历史任务不会被每日调度自动创建。当前日期的自动制作与重试均等到配置的开始时间，已投稿稿件仍可提前查询审核。
 
 `resume 任务编号` 复用已完成阶段。提交结果不明时先核对创作中心，再 `reconcile 任务编号 --bvid BV实际稿件号`；仅确认从未提交后才用 `--confirmed-not-submitted`。事实核对未通过的稿件不会自动投稿。
 

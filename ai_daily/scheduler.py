@@ -29,11 +29,10 @@ def next_action(config, store, current):
     if posted is not None:
         if posted["state"] in REVIEW_STATES and ready_to_retry(posted, current, REVIEW_SECONDS):
             return "review", posted["id"]
-    else:
+    elif current >= daily_start(config, current):
         run = next((row for row in today if row["id"] == run_id), None)
         if run is None:
-            if current >= daily_start(config, current):
-                return "run", None
+            return "run", None
         else:
             if run["state"] == "ready" and run["publish_requested"] and config["publish"]:
                 return "publish", run_id

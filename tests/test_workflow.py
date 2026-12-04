@@ -170,6 +170,24 @@ class WorkflowTests(unittest.TestCase):
             execute(config, self.store, args)
         self.assertEqual(self.store.get(run["id"])["cutoff"], later.isoformat())
 
+    def test_historical_daily_uses_the_requested_days_end_and_keeps_its_title_date(self):
+        config = {"root": self.root, "publish": True}
+        args = Namespace(command="run", date="2026-11-29", version="v1", no_publish=False)
+        with patch("ai_daily.__main__.now", return_value=self.cutoff), patch("ai_daily.__main__.produce") as produce:
+            execute(config, self.store, args)
+        run = self.store.get("daily-2026-11-29-v1")
+        self.assertEqual(datetime.fromisoformat(run['cutoff']), self.cutoff.replace(day=29,hour=23,minute=59,second=59,microsecond=999999))
+        self.assertEqual(run['date'], '2026-11-29')
+        self.assertTrue(produce.call_args.args[-1])
+
+    def test_future_daily_is_rejected_before_creating_or_collecting(self):
+        config = {"root": self.root, "publish": False}
+        args = Namespace(command="run", date="2026-12-01", version="v1", no_publish=True)
+        with patch("ai_daily.__main__.now", return_value=self.cutoff), patch("ai_daily.__main__.produce") as produce:
+            with self.assertRaisesRegex(WorkflowError, '未来日期'):
+                execute(config, self.store, args)
+        produce.assert_not_called()
+
     def test_missing_audio_is_regenerated_and_config_change_invalidates_cache(self):
         run = self.store.create("2026-11-30", self.cutoff)
         config = {"root": self.root, "timezone": "Asia/Shanghai"}

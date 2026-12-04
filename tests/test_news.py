@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 from ai_daily.core import Store,WorkflowError,save_json
 from ai_daily.editorial import add_opening,post_metadata,validate_selection,validate_script,verify,select
-from ai_daily.news import Article,feed_items,publication_time,source_url,SourceRedirect
+from ai_daily.news import Article,collect,feed_items,publication_time,source_url,SourceRedirect
 from ai_daily.publish import publish
 from ai_daily.sources import DeepSeek
 
@@ -26,6 +26,7 @@ class NewsTests(unittest.TestCase):
         parser=Article()
         parser.feed('<title>Model announcement</title><script type="application/ld+json">{"@graph":[{"datePublished":"2026-12-03T10:00:00Z","dateModified":"2026-12-04T10:00:00Z"}]}</script><nav>menu</nav><p>New model announced.</p>')
         self.assertEqual(parser.published(),'2026-12-03T10:00:00Z')
+        self.assertEqual(parser.modified(),'2026-12-04T10:00:00Z')
         self.assertIn('New model announced.',''.join(parser.text))
         self.assertNotIn('menu',''.join(parser.text))
         self.assertNotIn('dateModified',''.join(parser.text))
@@ -38,6 +39,24 @@ class NewsTests(unittest.TestCase):
         self.assertEqual(len(items),1)
         self.assertEqual(items[0]['published'],'2026-12-03T10:00:00Z')
         self.assertEqual(publication_time(items[0]['published'],ZoneInfo('Asia/Shanghai')).hour,18)
+
+    def test_backfill_excludes_later_publications_and_later_article_changes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root=Path(temporary);(root/'data').mkdir();store=Store(root)
+            cutoff=datetime(2026,12,3,23,59,59,tzinfo=ZoneInfo('Asia/Shanghai'))
+            run=store.create('2026-12-03',cutoff)
+            config={'source_domains':['openai.com'],'feeds':[],'news_fallback_hours':72,'news_window_hours':24,'exclude_days':7}
+            urls=[f'https://openai.com/news/{i}' for i in range(5)]
+            def article(url, domains):
+                index=urls.index(url)
+                published='2026-12-04T00:01:00+08:00' if index==3 else '2026-12-03T14:00:00+08:00'
+                modified='2026-12-04T01:00:00+08:00' if index==4 else published
+                return f'<title>AI announcement</title><script type="application/ld+json">{{"datePublished":"{published}","dateModified":"{modified}"}}</script><p>{"Source evidence. "*25}</p>'
+            with patch('ai_daily.news.DeepSeek') as model, patch('ai_daily.news.fetch',side_effect=article):
+                model.return_value.search.return_value=[{'url':url,'title':'AI news'} for url in urls]
+                result=collect(config,store,run,store.directory(run['id']))
+            self.assertEqual({s['url'] for s in result},set(urls[:3]))
+            self.assertTrue(all(datetime.fromisoformat(s['observed_at'])>cutoff for s in result))
 
     def test_selection_rejects_duplicate_events_and_invented_sources(self):
         stories=[{'id':str(i),'headline':'发布消息','event_key':f'event-{i}','category':'模型发布','status':'公开预览','summary':'具体变化','facts':['事实一','事实二','事实三'],'why_it_matters':'实际影响'} for i in range(3)]
