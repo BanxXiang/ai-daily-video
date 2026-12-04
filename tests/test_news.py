@@ -42,7 +42,7 @@ class NewsTests(unittest.TestCase):
 
     def test_backfill_excludes_later_publications_and_later_article_changes(self):
         with tempfile.TemporaryDirectory() as temporary:
-            root=Path(temporary);(root/'data').mkdir();store=Store(root)
+            root=Path(temporary);(root/'data').mkdir();(root/'runs').mkdir();store=Store(root)
             cutoff=datetime(2026,12,3,23,59,59,tzinfo=ZoneInfo('Asia/Shanghai'))
             run=store.create('2026-12-03',cutoff)
             config={'source_domains':['openai.com'],'feeds':[],'news_fallback_hours':72,'news_window_hours':24,'exclude_days':7}
