@@ -10,6 +10,7 @@ from ai_daily.core import Store,WorkflowError,save_json
 from ai_daily.editorial import add_opening,post_metadata,validate_selection,validate_script,verify,select
 from ai_daily.news import Article,feed_items,publication_time,source_url,SourceRedirect
 from ai_daily.publish import publish
+from ai_daily.sources import DeepSeek
 
 
 class NewsTests(unittest.TestCase):
@@ -81,6 +82,16 @@ class NewsTests(unittest.TestCase):
                 model.return_value.generate.side_effect=[{'ok':False,'issues':['范围错误']},correction,{'ok':False,'issues':['仍然错误']},correction,{'ok':False,'issues':['再次修正仍错误']}]
                 with self.assertRaises(WorkflowError) as caught:verify({'tags':[],'channel':'AI 日报','opening_line':'大家好。'},root,stories,value)
                 self.assertEqual(caught.exception.state,'needs_editorial_review')
+
+    def test_fact_checks_enable_reasoning_without_changing_default_generation(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict('os.environ', {'DEEPSEEK_API_KEY':'fixture-key'}):
+            client = DeepSeek({'deepseek_url':'https://api.deepseek.com','deepseek_model':'deepseek-flash'},Path(temp))
+            response = {'choices':[{'message':{'content':'{"ok":true,"issues":[]}'}}]}
+            with patch('ai_daily.sources.request_json',return_value=response) as request:
+                client.generate('audit','核对事实',lambda v:None,thinking=True)
+                self.assertEqual(request.call_args.args[1]['thinking']['type'],'enabled')
+                client.generate('draft','写稿',lambda v:None)
+                self.assertEqual(request.call_args.args[1]['thinking']['type'],'disabled')
 
     def test_fictional_sample_can_never_be_uploaded(self):
         with patch('ai_daily.publish.sync_playwright') as browser:
