@@ -63,6 +63,15 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("GitHub", value)
         self.assertNotIn("A\nPI", value)
 
+    def test_short_subtitle_tail_is_balanced_without_splitting_english_words(self):
+        text = "Live已在Gemini应用上线、Translate在谷歌翻译铺开，"
+        lines = wrap_subtitle(text).splitlines()
+        self.assertEqual(len(lines), 2)
+        self.assertEqual("".join(lines), text)
+        self.assertTrue(all(len(line) > 5 for line in lines))
+        self.assertIn("Translate", "\n".join(lines))
+        self.assertTrue(all(line[0] not in "，。！？；：、）】》" for line in lines))
+
     def test_card_escapes_external_text(self):
         value = card_html({"channel": '<script>alert(1)</script>', "root": self.root, "font": "font.otf"}, "2026-11-30", "标题", [])
         self.assertNotIn("<script>", value)

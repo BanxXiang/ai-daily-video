@@ -12,7 +12,7 @@ from .core import WorkflowError, digest, executable, local_path, save_json
 from .music import compose
 
 FPS = 30
-STYLE_VERSION = 1
+STYLE_VERSION = 2
 WIDTH, HEIGHT = 3840, 2160
 H264 = ("-c:v", "libopenh264", "-b:v", "12M", "-maxrate", "20M", "-bufsize", "24M")
 
@@ -52,7 +52,8 @@ def timestamp(seconds):
 def wrap_subtitle(text, width=24):
     text = re.sub(r"\s+", " ", text).strip()
     lines, line, units = [], "", 0
-    for token in re.findall(r"[A-Za-z0-9]+(?:[._/-][A-Za-z0-9]+)*|.", text):
+    tokens = re.findall(r"[A-Za-z0-9]+(?:[._/-][A-Za-z0-9]+)*|.", text)
+    for token in tokens:
         maximum = max(1, int(width / 0.55))
         parts = [token[i:i + maximum] for i in range(0, len(token), maximum)] if token.isascii() else [token]
         for part in parts:
@@ -66,6 +67,19 @@ def wrap_subtitle(text, width=24):
             units += weight
     if line:
         lines.append(line)
+    if len(lines) == 2 and sum(0.55 if c.isascii() else 1 for c in lines[1]) < width / 3:
+        candidates = []
+        for i in range(1, len(tokens)):
+            left, right = "".join(tokens[:i]).rstrip(), "".join(tokens[i:]).lstrip()
+            if not left or not right or right[0] in "，。！？；：、）】》" or left[-1] in "（【《":
+                continue
+            first = sum(0.55 if c.isascii() else 1 for c in left)
+            second = sum(0.55 if c.isascii() else 1 for c in right)
+            if max(first, second) <= width:
+                candidates.append((abs(first - second), left, right))
+        if candidates:
+            _, first, second = min(candidates)
+            lines = [first, second]
     return "\n".join(lines)
 
 
