@@ -1,7 +1,9 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
+import gzip
 from html.parser import HTMLParser
+from io import BytesIO
 import json
 import re
 from urllib.error import HTTPError, URLError
@@ -115,6 +117,9 @@ def fetch(url, domains):
     opener = build_opener(SourceRedirect(domains))
     with opener.open(Request(url, headers={'User-Agent': 'ai-daily-video/0.1', 'Accept': 'text/html,application/rss+xml,application/atom+xml,application/xml'}), timeout=25) as response:
         content = response.read(2_000_001)
+        if response.headers.get('Content-Encoding', '').lower() == 'gzip':
+            with gzip.GzipFile(fileobj=BytesIO(content)) as compressed:
+                content = compressed.read(2_000_001)
         if len(content) > 2_000_000:
             raise WorkflowError('信源正文超过2MB，已跳过')
         return content.decode('utf-8', errors='replace')

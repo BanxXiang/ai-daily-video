@@ -1,19 +1,42 @@
 from datetime import datetime,timedelta
+import gzip
 import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from zoneinfo import ZoneInfo
 
 from ai_daily.core import Store,WorkflowError,save_json
 from ai_daily.editorial import add_opening,post_metadata,validate_selection,validate_script,verify,select
-from ai_daily.news import Article,collect,feed_items,publication_time,source_url,SourceRedirect
+from ai_daily.news import Article,collect,feed_items,fetch,publication_time,source_url,SourceRedirect
 from ai_daily.publish import publish
 from ai_daily.sources import DeepSeek
 
 
 class NewsTests(unittest.TestCase):
+    def test_compressed_official_feed_is_decoded_before_xml_parsing(self):
+        xml='<rss><channel><item><title>AI update</title><link>https://deepmind.google/blog/update</link><pubDate>Thu, 03 Dec 2026 10:00:00 GMT</pubDate></item></channel></rss>'
+        response=MagicMock()
+        response.__enter__.return_value=response
+        response.headers={'Content-Encoding':'gzip'}
+        response.read.return_value=gzip.compress(xml.encode())
+        with patch('ai_daily.news.build_opener') as opener:
+            opener.return_value.open.return_value=response
+            text=fetch('https://deepmind.google/blog/rss.xml',['deepmind.google'])
+        self.assertEqual(text,xml)
+        self.assertEqual(len(feed_items(text,['deepmind.google'])),1)
+
+    def test_compressed_article_cannot_exceed_the_decompressed_size_limit(self):
+        response=MagicMock()
+        response.__enter__.return_value=response
+        response.headers={'Content-Encoding':'gzip'}
+        response.read.return_value=gzip.compress(b'x'*2_000_001)
+        with patch('ai_daily.news.build_opener') as opener:
+            opener.return_value.open.return_value=response
+            with self.assertRaisesRegex(WorkflowError,'2MB'):
+                fetch('https://deepmind.google/blog/rss.xml',['deepmind.google'])
+
     def test_source_urls_block_lookalikes_credentials_and_private_redirects(self):
         domains=['openai.com']
         self.assertEqual(source_url('https://openai.com/news/item?utm_source=x#top',domains),'https://openai.com/news/item')
