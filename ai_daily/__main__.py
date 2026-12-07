@@ -72,7 +72,7 @@ def produce(config, store, run, should_publish):
     script_value = stage(config, store, run, "script", script_inputs, lambda: script(config, directory, stories))
     script_value = post_metadata(config, add_opening(config, script_value), stories, run["date"])
     save_json(directory / "script.json", script_value)
-    checked = stage(config, store, run, "fact-check", {"script": script_value, "stories": stories}, lambda: verify(config, directory, stories, script_value))
+    checked = stage(config, store, run, "fact-check", {"script": script_value, "stories": stories}, lambda: verify(config, directory, stories, script_value, run["date"]))
     script_value, stories = checked["script"], checked["stories"]
     script_inputs["stories"] = stories
     save_json(directory / "script.json", script_value)
@@ -91,7 +91,7 @@ def produce(config, store, run, should_publish):
             save_json(adjustment_file, {"input": digest(script_inputs), "script": revised})
         revised = post_metadata(config, add_opening(config, json.loads(adjustment_file.read_text())["script"]), stories, run["date"])
         save_json(directory / "script.json", revised)
-        checked = stage(config, store, run, "fact-check", {"script": revised, "stories": stories}, lambda: verify(config, directory, stories, revised))
+        checked = stage(config, store, run, "fact-check", {"script": revised, "stories": stories}, lambda: verify(config, directory, stories, revised, run["date"]))
         script_value, stories = checked["script"], checked["stories"]
         script_inputs["stories"] = stories
         save_json(directory / "script.json", script_value)

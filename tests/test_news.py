@@ -93,10 +93,20 @@ class NewsTests(unittest.TestCase):
         story={'headline':'官方模型更新','source':'openai.com','published_at':'2026-12-03T10:00:00+08:00','url':'https://openai.com/news/a'}
         value={'title':'AI 日报：模型更新','description':'本期新闻。','sections':[{'story':None,'sentences':['先看重点。']}]}
         result=post_metadata(config,add_opening(config,value),[story],'2026-12-04')
-        self.assertTrue(result['title'].startswith('2026-12-04｜AI 日报：'))
+        self.assertEqual(result['title'],'模型更新【AI 日报 2026-12-04】')
         self.assertIn('https://openai.com/news/a',result['description'])
         self.assertIn('发布 2026-12-03',result['description'])
         self.assertEqual(result,post_metadata(config,add_opening(config,result),[story],'2026-12-04'))
+
+    def test_content_first_title_normalizes_old_titles_and_preserves_the_date_suffix(self):
+        config={'channel':'AI 日报'}
+        old={'title':'2026-12-03｜AI 日报：实时翻译大提速！','description':'内容'}
+        result=post_metadata(config,old,[],'2026-12-07')
+        self.assertEqual(result['title'],'实时翻译大提速！【AI 日报 2026-12-07】')
+        self.assertEqual(result,post_metadata(config,result,[],'2026-12-07'))
+        long=post_metadata(config,{'title':'标题'*80,'description':'内容'},[],'2026-12-07')
+        self.assertEqual(len(long['title']),80)
+        self.assertTrue(long['title'].endswith('【AI 日报 2026-12-07】'))
 
     def test_featured_ledger_tracks_urls_and_event_keys(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -112,17 +122,18 @@ class NewsTests(unittest.TestCase):
             root=Path(temp)
             stories=[{'id':str(i),'event_key':f'event-{i}','headline':'官方消息','category':'模型发布','status':'已发布','summary':'事实','facts':['一','二','三'],'why_it_matters':'影响','url':f'https://openai.com/news/{i}','source':'openai.com','published_at':'2026-12-04T10:00:00+08:00','within_24h':True,'text':'原文中的真实证据'} for i in range(3)]
             section={'story':None,'heading':'标题','points':[],'sentences':['一条事实。']}
-            value={'title':'2026-12-04｜AI 日报：标题','description':'新闻','sections':[section,*[{**section,'story':str(i)} for i in range(3)],section]}
+            value={'title':'标题【AI 日报 2026-12-04】','description':'新闻','sections':[section,*[{**section,'story':str(i)} for i in range(3)],section]}
             correction={'stories':[{**s,'url':'https://attacker.test/fake'} for s in stories],'script':value}
             with patch('ai_daily.editorial.DeepSeek') as model:
                 model.return_value.generate.side_effect=[{'ok':False,'issues':['范围错误']},correction,{'ok':True,'issues':[]}]
-                result=verify({'tags':[],'channel':'AI 日报','opening_line':'大家好。'},root,stories,value)
+                result=verify({'tags':[],'channel':'AI 日报','opening_line':'大家好。'},root,stories,value,'2026-12-04')
             self.assertTrue(result['corrected'])
+            self.assertEqual(result['script']['title'],'标题【AI 日报 2026-12-04】')
             self.assertEqual(result['stories'][0]['url'],'https://openai.com/news/0')
             self.assertEqual(model.return_value.generate.call_count,3)
             with patch('ai_daily.editorial.DeepSeek') as model:
                 model.return_value.generate.side_effect=[{'ok':False,'issues':['范围错误']},correction,{'ok':False,'issues':['仍然错误']},correction,{'ok':False,'issues':['再次修正仍错误']}]
-                with self.assertRaises(WorkflowError) as caught:verify({'tags':[],'channel':'AI 日报','opening_line':'大家好。'},root,stories,value)
+                with self.assertRaises(WorkflowError) as caught:verify({'tags':[],'channel':'AI 日报','opening_line':'大家好。'},root,stories,value,'2026-12-04')
                 self.assertEqual(caught.exception.state,'needs_editorial_review')
 
     def test_fact_checks_enable_reasoning_without_changing_default_generation(self):
